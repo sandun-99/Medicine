@@ -19,7 +19,7 @@ def init_db():
             visit_date TEXT,
             report_path TEXT
         )
-    """)
+   """)
     conn.commit()
     conn.close()
 
@@ -29,11 +29,16 @@ def browse_report():
     if path:
         entry_report_path.set(path)
 
+
+
 def save_patient():
     name, age, phone = entry_name.get(), entry_age.get(), entry_phone.get()
     visit_date, report = entry_date.get(), entry_report_path.get()
     if not name or not phone:
         messagebox.showerror("Error", "Name and Phone are required!")
+        return
+    if not phone.isdigit() or len(phone) != 10:
+        messagebox.showerror("Error", "Phone number must be exactly 10 digits!")
         return
 
     try:
@@ -72,8 +77,8 @@ def delete_patient(pid):
 def open_update_popup(pid):
     edit_win = tk.Toplevel(root)
     edit_win.title(f"Edit Patient ID {pid}")
-    edit_win.geometry("400x400")
-    edit_win.config(bg="#f9f9f9")
+    edit_win.geometry("450x500")
+    edit_win.config(bg="#808080")
 
     conn = sqlite3.connect(DB)
     c = conn.cursor()
@@ -81,41 +86,67 @@ def open_update_popup(pid):
     patient = c.fetchone()
     conn.close()
 
-    tk.Label(edit_win, text="Name:", bg="#f9f9f9", font=("Segoe UI", 12)).pack(pady=(20, 0))
+    tk.Label(edit_win, text="Name:", bg="#808080", font=("Segoe UI", 12)).pack(pady=(20, 0))
     name_entry = tk.Entry(edit_win, width=30, font=("Segoe UI", 12))
     name_entry.insert(0, patient[1])
     name_entry.pack(pady=5)
 
-    tk.Label(edit_win, text="Age:", bg="#f9f9f9", font=("Segoe UI", 12)).pack(pady=(10, 0))
+    tk.Label(edit_win, text="Age:", bg="#808080", font=("Segoe UI", 12)).pack(pady=(10, 0))
     age_entry = tk.Entry(edit_win, width=10, font=("Segoe UI", 12))
     age_entry.insert(0, patient[2] if patient[2] else "")
     age_entry.pack(pady=5)
 
-    tk.Label(edit_win, text="Phone:", bg="#f9f9f9", font=("Segoe UI", 12)).pack(pady=(10, 0))
-    phone_entry = tk.Entry(edit_win, width=20, font=("Segoe UI", 12))
+    vcmd = (root.register(validate_phone), "%P")
+    tk.Label(edit_win, text="Phone:", bg="#808080", font=("Segoe UI", 12)).pack(pady=(10, 0))
+    phone_entry = tk.Entry(edit_win, width=20, font=("Segoe UI", 12), validate="key", validatecommand=vcmd)
     phone_entry.insert(0, patient[3])
     phone_entry.pack(pady=5)
 
-    tk.Label(edit_win, text="Visit Date:", bg="#f9f9f9", font=("Segoe UI", 12)).pack(pady=(10, 0))
+    tk.Label(edit_win, text="Visit Date:", bg="#808080", font=("Segoe UI", 12)).pack(pady=(10, 0))
     date_entry = DateEntry(edit_win, width=15, font=("Segoe UI", 12), date_pattern="yyyy-mm-dd")
     date_entry.set_date(patient[4])
     date_entry.pack(pady=5)
+
+    tk.Label(edit_win, text="Report File:", bg="#808080", font=("Segoe UI", 13)).pack(pady=(10, 0))
+    report_path = tk.StringVar(value=patient[5] if patient[5] else "")
+
+    tk.Entry(edit_win, textvariable=report_path, width=35, font=("Segoe UI", 11), state="readonly").pack(pady=5)
+
+    # ---- NEW browse function ONLY for update popup ----
+    def browse_new_report():
+        new_file = filedialog.askopenfilename(title="Select New Report", filetypes=[("All Files", "*.*")])
+        if new_file:
+            report_path.set(new_file)
+
+    tk.Button(edit_win, text="Browse Report", bg="#2D89EF", fg="white",
+              font=("Segoe UI", 10, "bold"), command=browse_new_report).pack(pady=5)
 
     def save_changes():
         name = name_entry.get().strip()
         age = age_entry.get().strip()
         phone = phone_entry.get().strip()
         vdate = date_entry.get().strip()
+        report = report_path.get().strip()
 
         if not name or not phone:
             messagebox.showerror("Error", "Name and Phone required!")
             return
 
+        saved_path = patient[5]  # keep old file if not replaced
+
+        # If NEW file selected → copy to reports/
+        if report and os.path.isfile(report):
+            os.makedirs("reports", exist_ok=True)
+            filename = os.path.basename(report)
+            new_path = os.path.join("reports", filename)
+            shutil.copy(report, new_path)
+            saved_path = new_path
+
         conn = sqlite3.connect(DB)
         c = conn.cursor()
         c.execute("""
-            UPDATE patients SET name=?, age=?, phone=?, visit_date=? WHERE id=?
-        """, (name, age, phone, vdate, pid))
+            UPDATE patients SET name=?, age=?, phone=?, visit_date=?, report_path=? WHERE id=?
+        """, (name, age, phone, vdate, saved_path, pid))
         conn.commit()
         conn.close()
 
@@ -123,8 +154,8 @@ def open_update_popup(pid):
         load_table()
         messagebox.showinfo("Success", "Patient updated successfully!")
 
-    tk.Button(edit_win, text="Save Changes", bg="#27AE60", fg="white", font=("Segoe UI", 12, "bold"),
-              command=save_changes).pack(pady=20)
+    tk.Button(edit_win, text="Save Changes", bg="#27AE60", fg="white",
+              font=("Segoe UI", 12, "bold"), command=save_changes).pack(pady=20)
 
 def open_report(pid):
     conn = sqlite3.connect(DB)
@@ -197,6 +228,10 @@ style.theme_use("clam")
 style.configure("Treeview", background="#EAF0F1", foreground="black", rowheight=30, fieldbackground="#EAF0F1")
 style.configure("Treeview.Heading", font=("Segoe UI", 12, "bold"), background="#2D89EF", foreground="white")
 style.map("Treeview", background=[("selected", "#74B9FF")])
+
+def validate_phone(new_value):
+    """Allow only digits and max length 10"""
+    return new_value.isdigit() and len(new_value) <= 10 or new_value == ""
 
 # ---------- Header ----------
 tk.Label(root, text="🏥 PRIVATE DISPENSARY MANAGEMENT SYSTEM", bg="#2D89EF", fg="white",
