@@ -205,6 +205,8 @@ def load_table(search_term=None, from_date=None, to_date=None):
         pid, name, age, phone, vdate, report = r
         table.insert("", "end", values=(pid, name, age, phone, vdate, os.path.basename(report) if report else ""))
 
+    update_total_count()
+
 def search_records():
     search_term = search_var.get().strip()
     from_date = from_date_entry.get_date()
@@ -216,6 +218,14 @@ def reset_search():
     from_date_entry.set_date(date.today())
     to_date_entry.set_date(date.today())
     load_table()
+
+def update_total_count():
+    conn = sqlite3.connect(DB)
+    c = conn.cursor()
+    c.execute("SELECT COUNT(*) FROM patients")
+    count = c.fetchone()[0]
+    conn.close()
+    total_label.config(text=f"🧑‍⚕️ Total Patients: {count}")
 
 # ---------- GUI ----------
 root = tk.Tk()
@@ -236,6 +246,17 @@ def validate_phone(new_value):
 # ---------- Header ----------
 tk.Label(root, text="🏥 PRIVATE DISPENSARY MANAGEMENT SYSTEM", bg="#2D89EF", fg="white",
          font=("Segoe UI", 20, "bold"), pady=15).pack(fill="x")
+
+total_label = tk.Label(
+    root,
+    text="🧑‍⚕️ Total Patients: 0",
+    font=("Segoe UI", 13, "bold"),
+    fg="black",
+    bg="#c0c0c0",
+    padx=12,
+    pady=6
+)
+total_label.pack(pady=8)
 
 # ---------- Search + Filter ----------
 filter_frame = tk.LabelFrame(root, text="🔍 Search & Filter", bg="#E8EEF1", fg="#2C3E50", font=("Segoe UI", 14, "bold"))
